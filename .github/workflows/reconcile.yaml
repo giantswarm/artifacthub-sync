@@ -1,0 +1,28 @@
+name: reconcile
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print the plan without mutating Artifact Hub"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oras-project/setup-oras@v1
+      - name: Reconcile Artifact Hub registrations
+        env:
+          ARTIFACTHUB_API_KEY_ID: ${{ secrets.ARTIFACTHUB_API_KEY_ID }}
+          ARTIFACTHUB_API_KEY_SECRET: ${{ secrets.ARTIFACTHUB_API_KEY_SECRET }}
+          ACR_GSOCI_USERNAME: ${{ secrets.ACR_GSOCI_USERNAME }}
+          ACR_GSOCI_PASSWORD: ${{ secrets.ACR_GSOCI_PASSWORD }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python3 reconcile.py
