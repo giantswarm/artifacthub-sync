@@ -123,12 +123,16 @@ def ah_headers():
 def list_ah_repos():
     """All Helm repos of the org that point into our gsoci chart namespace."""
     repos, offset, limit = [], 0, 60
+    # artifacthub.io sits behind CloudFront with a 1h TTL on API GETs; the
+    # nonce busts the cache so the reconciler never acts on stale listings.
+    nonce = int(time.time())
     while True:
-        url = f"{AH_API}/repositories/search?org={AH_ORG}&kind=0&limit={limit}&offset={offset}"
+        url = f"{AH_API}/repositories/search?org={AH_ORG}&kind=0&limit={limit}&offset={offset}&_={nonce}"
         status, body = http("GET", url, ah_headers())
         if status != 200:
             raise RuntimeError(f"AH repository listing failed ({status}): {body[:200]}")
-        page = json.loads(body)
+        # strict=False: tracking-error messages can contain control characters
+        page = json.loads(body, strict=False)
         repos += [r for r in page if r["url"].startswith(OCI_URL_PREFIX)]
         if len(page) < limit:
             return repos
@@ -175,8 +179,12 @@ def register_chart(chart):
         summarize(f"  NEEDS REVIEW {chart}: registration failed ({status}): {body[:150]}")
         return False
     # The POST response body is empty; fetch the generated repositoryID.
-    status, body = http("GET", f"{AH_API}/repositories/search?org={AH_ORG}&kind=0&name={name}", ah_headers())
-    matches = [r for r in json.loads(body) if r["name"] == name] if status == 200 else []
+    status, body = http(
+        "GET",
+        f"{AH_API}/repositories/search?org={AH_ORG}&kind=0&name={name}&_={int(time.time())}",
+        ah_headers(),
+    )
+    matches = [r for r in json.loads(body, strict=False) if r["name"] == name] if status == 200 else []
     if not matches:
         summarize(f"  NEEDS REVIEW {chart}: registered but repositoryID not found")
         return False
