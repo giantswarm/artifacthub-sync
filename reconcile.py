@@ -24,6 +24,7 @@ Environment:
   ARTIFACTHUB_API_KEY_ID / ARTIFACTHUB_API_KEY_SECRET  Artifact Hub API key
   ACR_GSOCI_USERNAME / ACR_GSOCI_PASSWORD  gsoci credentials (catalog list + oras push)
   DRY_RUN=true  print the plan without mutating anything
+  LIMIT=<n>  register at most n charts this run (0 = unlimited); used for staged rollouts
 """
 
 import base64
@@ -226,8 +227,12 @@ def main():
 
     missing = sorted(set(charts) - set(ah_by_chart))
     orphans = [ah_by_chart[c] for c in sorted(set(ah_by_chart) - set(charts))]
+    limit = int(os.environ.get("LIMIT", "0"))
+    if limit and len(missing) > limit:
+        missing = missing[:limit]
     summarize(f"gsoci charts: {len(charts)} | registered on AH: {len(ah_repos)} | "
-              f"to register: {len(missing)} | orphans: {len(orphans)}"
+              f"to register: {len(missing)}{f' (limited to {limit})' if limit else ''} | "
+              f"orphans: {len(orphans)}"
               + (" | DRY RUN" if DRY_RUN else ""))
 
     failures = 0
